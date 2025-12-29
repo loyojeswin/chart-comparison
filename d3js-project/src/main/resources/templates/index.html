@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>D3.js Performance Demo</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        button {
+            background: #00b894;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover {
+            background: #00a085;
+        }
+        button:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+        select, input {
+            padding: 6px 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .metric-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 6px;
+            border-left: 4px solid #00b894;
+        }
+        .metric-label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        .metric-value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+        }
+        #chartContainer {
+            width: 100%;
+            height: 600px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            background: white;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #666;
+            font-size: 16px;
+        }
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #00b894;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .error {
+            color: #dc3545;
+            background: #f8d7da;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            border: 1px solid #f5c6cb;
+            display: none;
+        }
+        .features {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 6px;
+        }
+        .features h3 {
+            margin-top: 0;
+            color: #333;
+        }
+        .features ul {
+            list-style: none;
+            padding: 0;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 10px;
+        }
+        .features li {
+            padding: 5px 0;
+            color: #666;
+            position: relative;
+            padding-left: 20px;
+        }
+        .features li::before {
+            content: '✓';
+            position: absolute;
+            left: 0;
+            color: #28a745;
+            font-weight: bold;
+        }
+        .d3-info {
+            background: #d1f2eb;
+            border: 1px solid #7dcea0;
+            border-radius: 4px;
+            padding: 10px;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+        
+        /* D3.js specific styles */
+        .bar {
+            transition: opacity 0.3s;
+        }
+        .bar:hover {
+            opacity: 0.8;
+        }
+        .axis {
+            font-size: 12px;
+        }
+        .axis path,
+        .axis line {
+            fill: none;
+            stroke: #666;
+            shape-rendering: crispEdges;
+        }
+        .axis text {
+            fill: #666;
+        }
+        .chart-title {
+            font-size: 16px;
+            font-weight: bold;
+            text-anchor: middle;
+            fill: #333;
+        }
+        .tooltip {
+            position: absolute;
+            padding: 8px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            border-radius: 4px;
+            pointer-events: none;
+            font-size: 12px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>D3.js Performance Demo</h1>
+            <p>Data-driven documents with SVG rendering and powerful data manipulation capabilities</p>
+        </div>
+
+        <div class="d3-info">
+            <strong>D3.js Features:</strong> SVG-based rendering, data binding, powerful transitions, 
+            and unlimited customization for complex data visualizations.
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="datasetSelect">Dataset:</label>
+                <select id="datasetSelect">
+                    <option value="sample">Sample Data (100 points)</option>
+                    <option value="medium">Medium Dataset (10,000 points)</option>
+                    <option value="large">Large Dataset (100,000 points)</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <label for="transitionSelect">Transitions:</label>
+                <select id="transitionSelect">
+                    <option value="true">Enabled</option>
+                    <option value="false">Disabled</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <label for="colorSchemeSelect">Color Scheme:</label>
+                <select id="colorSchemeSelect">
+                    <option value="category10">Category10</option>
+                    <option value="viridis">Viridis</option>
+                    <option value="plasma">Plasma</option>
+                    <option value="warm">Warm</option>
+                </select>
+            </div>
+
+            <button id="loadDataBtn">Load Data & Render</button>
+            <button id="clearBtn">Clear Chart</button>
+            <button id="benchmarkBtn">Run Benchmark</button>
+        </div>
+
+        <div class="loading" id="loading">Loading and rendering chart...</div>
+        <div class="error" id="error"></div>
+
+        <div class="metrics">
+            <div class="metric-card">
+                <div class="metric-label">Data Load Time</div>
+                <div class="metric-value" id="loadTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Render Time</div>
+                <div class="metric-value" id="renderTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Total Time</div>
+                <div class="metric-value" id="totalTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Data Points</div>
+                <div class="metric-value" id="dataPoints">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Memory Usage</div>
+                <div class="metric-value" id="memoryUsage">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">FPS (Real-time)</div>
+                <div class="metric-value" id="fps">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">SVG Elements</div>
+                <div class="metric-value" id="svgElements">-</div>
+            </div>
+        </div>
+
+        <div id="chartContainer"></div>
+        <div class="tooltip" id="tooltip"></div>
+
+        <div class="features">
+            <h3>D3.js Features</h3>
+            <ul>
+                <li>SVG-based rendering with infinite scalability</li>
+                <li>Data binding and enter/update/exit patterns</li>
+                <li>Powerful transitions and animations</li>
+                <li>Extensive selection and manipulation APIs</li>
+                <li>Built-in scales, axes, and layout algorithms</li>
+                <li>Modular architecture with focused modules</li>
+                <li>Custom visualizations and interactions</li>
+                <li>Excellent for complex data storytelling</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        let svg = null;
+        let performanceData = {
+            loadTime: 0,
+            renderTime: 0,
+            totalTime: 0,
+            dataPoints: 0,
+            fps: 0,
+            svgElements: 0
+        };
+
+        // Load data from API
+        async function loadData(dataset) {
+            const startTime = performance.now();
+            
+            try {
+                const response = await fetch(`/api/data/${dataset}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                
+                performanceData.loadTime = performance.now() - startTime;
+                performanceData.dataPoints = data.length;
+                
+                return data;
+            } catch (error) {
+                showError(`Failed to load data: ${error.message}`);
+                throw error;
+            }
+        }
+
+        // Transform data for D3.js
+        function transformDataForD3(rawData) {
+            const categoryMap = new Map();
+            
+            rawData.forEach(item => {
+                if (categoryMap.has(item.category)) {
+                    categoryMap.set(item.category, categoryMap.get(item.category) + item.value);
+                } else {
+                    categoryMap.set(item.category, item.value);
+                }
+            });
+            
+            return Array.from(categoryMap, ([category, value]) => ({
+                category,
+                value
+            }));
+        }
+
+        // Render chart with D3.js
+        function renderChart(data) {
+            const startTime = performance.now();
+            const chartData = transformDataForD3(data);
+            const transitions = document.getElementById('transitionSelect').value === 'true';
+            const colorScheme = document.getElementById('colorSchemeSelect').value;
+            
+            try {
+                if (typeof d3 !== 'undefined') {
+                    // Real D3.js implementation
+                    createD3Chart(chartData, transitions, colorScheme);
+                } else {
+                    // Fallback: create a simple SVG-based chart
+                    createFallbackChart(chartData);
+                }
+                
+                performanceData.renderTime = performance.now() - startTime;
+                updateMetrics();
+            } catch (error) {
+                console.error('Chart rendering error:', error);
+                createFallbackChart(chartData);
+                performanceData.renderTime = performance.now() - startTime;
+                updateMetrics();
+            }
+        }
+
+        // Create D3.js chart
+        function createD3Chart(data, transitions, colorScheme) {
+            const container = d3.select('#chartContainer');
+            container.selectAll('*').remove();
+            
+            const margin = { top: 60, right: 30, bottom: 80, left: 60 };
+            const width = container.node().clientWidth - margin.left - margin.right;
+            const height = container.node().clientHeight - margin.top - margin.bottom;
+            
+            svg = container.append('svg')
+                .attr('width', width + margin.left + margin.right)
+                .attr('height', height + margin.top + margin.bottom);
+            
+            const g = svg.append('g')
+                .attr('transform', `translate(${margin.left},${margin.top})`);
+            
+            // Scales
+            const xScale = d3.scaleBand()
+                .domain(data.map(d => d.category))
+                .range([0, width])
+                .padding(0.1);
+            
+            const yScale = d3.scaleLinear()
+                .domain([0, d3.max(data, d => d.value)])
+                .range([height, 0]);
+            
+            // Color scale
+            let colorScale;
+            switch (colorScheme) {
+                case 'viridis':
+                    colorScale = d3.scaleSequential(d3.interpolateViridis)
+                        .domain([0, data.length - 1]);
+                    break;
+                case 'plasma':
+                    colorScale = d3.scaleSequential(d3.interpolatePlasma)
+                        .domain([0, data.length - 1]);
+                    break;
+                case 'warm':
+                    colorScale = d3.scaleSequential(d3.interpolateWarm)
+                        .domain([0, data.length - 1]);
+                    break;
+                default:
+                    colorScale = d3.scaleOrdinal(d3.schemeCategory10);
+            }
+            
+            // Title
+            svg.append('text')
+                .attr('class', 'chart-title')
+                .attr('x', (width + margin.left + margin.right) / 2)
+                .attr('y', 30)
+                .text(`Sales Performance (${performanceData.dataPoints} data points)`);
+            
+            // X Axis
+            g.append('g')
+                .attr('class', 'axis')
+                .attr('transform', `translate(0,${height})`)
+                .call(d3.axisBottom(xScale))
+                .selectAll('text')
+                .style('text-anchor', 'end')
+                .attr('dx', '-.8em')
+                .attr('dy', '.15em')
+                .attr('transform', 'rotate(-45)');
+            
+            // Y Axis
+            g.append('g')
+                .attr('class', 'axis')
+                .call(d3.axisLeft(yScale)
+                    .tickFormat(d => '$' + (d / 1000).toFixed(0) + 'K'));
+            
+            // Bars
+            const bars = g.selectAll('.bar')
+                .data(data)
+                .enter().append('rect')
+                .attr('class', 'bar')
+                .attr('x', d => xScale(d.category))
+                .attr('width', xScale.bandwidth())
+                .attr('y', height)
+                .attr('height', 0)
+                .attr('fill', (d, i) => colorScale(i))
+                .on('mouseover', function(event, d) {
+                    const tooltip = d3.select('#tooltip');
+                    tooltip.transition()
+                        .duration(200)
+                        .style('opacity', 0.9);
+                    tooltip.html(`${d.category}<br/>Sales: $${d.value.toLocaleString()}`)
+                        .style('left', (event.pageX + 10) + 'px')
+                        .style('top', (event.pageY - 28) + 'px');
+                })
+                .on('mouseout', function() {
+                    d3.select('#tooltip').transition()
+                        .duration(500)
+                        .style('opacity', 0);
+                });
+            
+            // Animate bars
+            if (transitions) {
+                bars.transition()
+                    .duration(1000)
+                    .ease(d3.easeElastic)
+                    .attr('y', d => yScale(d.value))
+                    .attr('height', d => height - yScale(d.value));
+            } else {
+                bars.attr('y', d => yScale(d.value))
+                    .attr('height', d => height - yScale(d.value));
+            }
+            
+            // Count SVG elements
+            performanceData.svgElements = svg.selectAll('*').size();
+        }
+
+        // Fallback chart implementation using basic SVG
+        function createFallbackChart(data) {
+            const container = document.getElementById('chartContainer');
+            container.innerHTML = '';
+            
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('width', container.clientWidth);
+            svg.setAttribute('height', container.clientHeight);
+            container.appendChild(svg);
+            
+            const margin = { top: 60, right: 30, bottom: 80, left: 60 };
+            const width = container.clientWidth - margin.left - margin.right;
+            const height = container.clientHeight - margin.top - margin.bottom;
+            
+            if (data.length === 0) return;
+            
+            const maxValue = Math.max(...data.map(d => d.value));
+            const barWidth = width / data.length * 0.8;
+            const barSpacing = width / data.length * 0.2;
+            
+            // Title
+            const title = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+            title.setAttribute('x', container.clientWidth / 2);
+            title.setAttribute('y', 30);
+            title.setAttribute('text-anchor', 'middle');
+            title.setAttribute('font-size', '16px');
+            title.setAttribute('font-weight', 'bold');
+            title.textContent = `Sales Performance (${performanceData.dataPoints} data points)`;
+            svg.appendChild(title);
+            
+            // Draw bars
+            data.forEach((item, index) => {
+                const barHeight = (item.value / maxValue) * height;
+                const x = margin.left + index * (barWidth + barSpacing);
+                const y = margin.top + height - barHeight;
+                
+                const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                rect.setAttribute('x', x);
+                rect.setAttribute('y', y);
+                rect.setAttribute('width', barWidth);
+                rect.setAttribute('height', barHeight);
+                rect.setAttribute('fill', '#00b894');
+                rect.setAttribute('opacity', '0.8');
+                svg.appendChild(rect);
+                
+                // Category label
+                const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                label.setAttribute('x', x + barWidth / 2);
+                label.setAttribute('y', margin.top + height + 20);
+                label.setAttribute('text-anchor', 'middle');
+                label.setAttribute('font-size', '10px');
+                label.setAttribute('transform', `rotate(-45, ${x + barWidth / 2}, ${margin.top + height + 20})`);
+                label.textContent = item.category.substring(0, 10);
+                svg.appendChild(label);
+            });
+            
+            performanceData.svgElements = svg.children.length;
+        }
+
+        // Update performance metrics display
+        function updateMetrics() {
+            document.getElementById('loadTime').textContent = `${performanceData.loadTime.toFixed(2)}ms`;
+            document.getElementById('renderTime').textContent = `${performanceData.renderTime.toFixed(2)}ms`;
+            document.getElementById('totalTime').textContent = `${(performanceData.loadTime + performanceData.renderTime).toFixed(2)}ms`;
+            document.getElementById('dataPoints').textContent = performanceData.dataPoints.toLocaleString();
+            document.getElementById('svgElements').textContent = performanceData.svgElements.toLocaleString();
+            
+            // Memory usage (approximate)
+            if (performance.memory) {
+                const memoryMB = (performance.memory.usedJSHeapSize / 1024 / 1024).toFixed(1);
+                document.getElementById('memoryUsage').textContent = `${memoryMB} MB`;
+            } else {
+                document.getElementById('memoryUsage').textContent = 'N/A';
+            }
+            
+            // FPS counter
+            document.getElementById('fps').textContent = performanceData.fps || '-';
+        }
+
+        // Show/hide loading state
+        function setLoading(isLoading) {
+            document.getElementById('loading').style.display = isLoading ? 'block' : 'none';
+            document.getElementById('loadDataBtn').disabled = isLoading;
+        }
+
+        // Show error message
+        function showError(message) {
+            const errorEl = document.getElementById('error');
+            errorEl.textContent = message;
+            errorEl.style.display = 'block';
+            setTimeout(() => {
+                errorEl.style.display = 'none';
+            }, 5000);
+        }
+
+        // Main load and render function
+        async function loadAndRender() {
+            const dataset = document.getElementById('datasetSelect').value;
+            
+            setLoading(true);
+            
+            try {
+                const data = await loadData(dataset);
+                renderChart(data);
+            } catch (error) {
+                console.error('Error loading and rendering chart:', error);
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // Run benchmark
+        async function runBenchmark() {
+            // const datasets = ['sample', 'medium', 'large'];
+            const datasets = ['large','large'];
+            const transitions = [false];
+            const colorSchemes = ['category10'];
+            const results = [];
+            
+            for (const dataset of datasets) {
+                for (const transition of transitions) {
+                    for (const colorScheme of colorSchemes) {
+                        document.getElementById('datasetSelect').value = dataset;
+                        document.getElementById('transitionSelect').value = transition.toString();
+                        document.getElementById('colorSchemeSelect').value = colorScheme;
+                        
+                        console.log(`Benchmarking ${dataset} dataset with transitions=${transition}, colorScheme=${colorScheme}...`);
+                        
+                        const startTime = performance.now();
+                        await loadAndRender();
+                        const totalTime = performance.now() - startTime;
+                        
+                        results.push({
+                            dataset,
+                            transitions: transition,
+                            colorScheme,
+                            loadTime: performanceData.loadTime,
+                            renderTime: performanceData.renderTime,
+                            totalTime,
+                            dataPoints: performanceData.dataPoints,
+                            svgElements: performanceData.svgElements
+                        });
+                        
+                        // Wait a bit between tests
+                        await new Promise(resolve => setTimeout(resolve, 1000));
+                    }
+                }
+            }
+            
+            console.table(results);
+            alert('Benchmark completed! Check console for detailed results.');
+        }
+
+        // FPS Counter for animations
+        let fpsCounter = 0;
+        let lastTime = performance.now();
+        
+        function updateFPS() {
+            const now = performance.now();
+            const delta = now - lastTime;
+            lastTime = now;
+            
+            if (delta > 0) {
+                performanceData.fps = Math.round(1000 / delta);
+                document.getElementById('fps').textContent = performanceData.fps;
+            }
+            
+            requestAnimationFrame(updateFPS);
+        }
+
+        // Event listeners
+        document.getElementById('loadDataBtn').addEventListener('click', loadAndRender);
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            const container = document.getElementById('chartContainer');
+            container.innerHTML = '';
+            if (svg) {
+                svg.remove();
+                svg = null;
+            }
+        });
+        document.getElementById('benchmarkBtn').addEventListener('click', runBenchmark);
+
+        // Initialize on page load
+        window.addEventListener('load', () => {
+            updateFPS();
+            // Auto-load sample data
+            document.getElementById('datasetSelect').value = 'sample';
+            loadAndRender();
+        });
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            // Re-render chart on resize
+            loadAndRender();
+        });
+    </script>
+</body>
+</html>

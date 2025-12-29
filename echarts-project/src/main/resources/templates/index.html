@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ECharts Performance Demo</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts-gl@2.0.9/dist/echarts-gl.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        button:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+        select, input {
+            padding: 6px 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .metric-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 6px;
+            border-left: 4px solid #007bff;
+        }
+        .metric-label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        .metric-value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+        }
+        #chartContainer {
+            width: 100%;
+            height: 600px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            background: white;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #666;
+            font-size: 16px;
+        }
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #007bff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .error {
+            color: #dc3545;
+            background: #f8d7da;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>ECharts Performance Demo</h1>
+            <p>High-performance bar chart rendering with Canvas/WebGL optimization</p>
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label>Dataset:</label>
+                <select id="datasetSelect">
+                    <option value="sample">Sample (100 points)</option>
+                    <option value="medium" selected>Medium Dataset (10,000 points)</option>
+                    <option value="large">Large Dataset (100,000 points)</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Renderer:</label>
+                <select id="rendererSelect">
+                    <option value="canvas" selected>Canvas</option>
+                    <option value="svg">SVG</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Animation:</label>
+                <select id="animationSelect">
+                    <option value="true" selected>Enabled</option>
+                    <option value="false">Disabled</option>
+                </select>
+            </div>
+            <button id="loadDataBtn">Load Data & Render</button>
+            <button id="clearBtn">Clear Chart</button>
+            <button id="benchmarkBtn">Run Benchmark</button>
+        </div>
+
+        <div class="error" id="errorMessage"></div>
+        <div class="loading" id="loadingMessage">Loading data and rendering chart...</div>
+
+        <div class="metrics">
+            <div class="metric-card">
+                <div class="metric-label">Data Load Time</div>
+                <div class="metric-value" id="loadTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Render Time</div>
+                <div class="metric-value" id="renderTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Total Time</div>
+                <div class="metric-value" id="totalTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Data Points</div>
+                <div class="metric-value" id="dataPoints">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Memory Usage</div>
+                <div class="metric-value" id="memoryUsage">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">FPS (Real-time)</div>
+                <div class="metric-value" id="fpsCounter">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">WebGL Status</div>
+                <div class="metric-value" id="webglStatus">-</div>
+            </div>
+        </div>
+
+        <div id="chartContainer"></div>
+    </div>
+
+    <script>
+        let chart = null;
+        let performanceData = {
+            loadTime: 0,
+            renderTime: 0,
+            totalTime: 0,
+            dataPoints: 0,
+            fps: 0
+        };
+
+
+        // Initialize chart container
+        function initChart() {
+            const container = document.getElementById('chartContainer');
+            const renderer = document.getElementById('rendererSelect').value;
+            
+            if (chart) {
+                chart.dispose();
+            }
+            
+            chart = echarts.init(container, null, {
+                renderer: renderer,
+                useDirtyRect: true // Performance optimization
+            });
+        }
+
+        // Load data from API
+        async function loadData(dataset) {
+            const startTime = performance.now();
+            
+            try {
+                const response = await fetch(`/api/data/${dataset}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                
+                performanceData.loadTime = performance.now() - startTime;
+                performanceData.dataPoints = data.length;
+                
+                return data;
+            } catch (error) {
+                showError(`Failed to load data: ${error.message}`);
+                throw error;
+            }
+        }
+
+        // Transform data for ECharts
+        function transformDataForECharts(rawData) {
+            // Group by category and sum values for better visualization with large datasets
+            const categoryMap = new Map();
+            
+            rawData.forEach(item => {
+                if (categoryMap.has(item.category)) {
+                    categoryMap.set(item.category, categoryMap.get(item.category) + item.value);
+                } else {
+                    categoryMap.set(item.category, item.value);
+                }
+            });
+            
+            const categories = Array.from(categoryMap.keys());
+            const values = Array.from(categoryMap.values());
+            
+            return { categories, values };
+        }
+
+        // Render chart with performance optimizations
+        function renderChart(data) {
+            const startTime = performance.now();
+            const { categories, values } = transformDataForECharts(data);
+            const animation = document.getElementById('animationSelect').value === 'true';
+            
+            const option = {
+                title: {
+                    text: `Sales Performance (${performanceData.dataPoints} data points)`,
+                    left: 'center',
+                    textStyle: {
+                        fontSize: 16
+                    }
+                },
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: {
+                        type: 'shadow'
+                    },
+                    formatter: function(params) {
+                        const param = params[0];
+                        return `${param.name}<br/>Sales: $${param.value.toLocaleString()}`;
+                    }
+                },
+                grid: {
+                    left: '3%',
+                    right: '4%',
+                    bottom: '3%',
+                    containLabel: true
+                },
+                xAxis: {
+                    type: 'category',
+                    data: categories,
+                    axisLabel: {
+                        rotate: 45,
+                        interval: Math.max(1, Math.floor(categories.length / 20)) // Show fewer labels for large datasets
+                    }
+                },
+                yAxis: {
+                    type: 'value',
+                    axisLabel: {
+                        formatter: function(value) {
+                            return '$' + (value / 1000).toFixed(0) + 'K';
+                        }
+                    }
+                },
+                series: [{
+                    name: 'Sales',
+                    type: 'bar',
+                    data: values,
+                    itemStyle: {
+                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                            { offset: 0, color: '#83bff6' },
+                            { offset: 0.5, color: '#188df0' },
+                            { offset: 1, color: '#188df0' }
+                        ])
+                    },
+                    emphasis: {
+                        itemStyle: {
+                            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                { offset: 0, color: '#2378f7' },
+                                { offset: 0.7, color: '#2378f7' },
+                                { offset: 1, color: '#83bff6' }
+                            ])
+                        }
+                    },
+                    animationDuration: animation ? 1000 : 0,
+                    animationEasing: 'cubicOut',
+                    large: true, // Enable large dataset optimization
+                    largeThreshold: 2000 // Threshold for large dataset mode
+                }],
+                animation: animation,
+                animationThreshold: 2000, // Disable animation for large datasets
+                progressive: 400, // Progressive rendering
+                progressiveThreshold: 3000 // Threshold for progressive rendering
+            };
+
+            chart.setOption(option, true);
+            
+            performanceData.renderTime = performance.now() - startTime;
+            updateMetrics();
+        }
+
+        // Update performance metrics display
+        function updateMetrics() {
+            document.getElementById('loadTime').textContent = `${performanceData.loadTime.toFixed(2)}ms`;
+            document.getElementById('renderTime').textContent = `${performanceData.renderTime.toFixed(2)}ms`;
+            document.getElementById('totalTime').textContent = `${(performanceData.loadTime + performanceData.renderTime).toFixed(2)}ms`;
+            document.getElementById('dataPoints').textContent = performanceData.dataPoints.toLocaleString();
+            
+            // Memory usage (approximate)
+            if (performance.memory) {
+                const memoryMB = (performance.memory.usedJSHeapSize / 1024 / 1024).toFixed(1);
+                document.getElementById('memoryUsage').textContent = `${memoryMB} MB`;
+            } else {
+                document.getElementById('memoryUsage').textContent = 'N/A';
+            }
+            
+            // FPS counter (for animation)
+            document.getElementById('fpsCounter').textContent = performanceData.fps || '-';
+            
+            // WebGL Status detection
+            const renderer = document.getElementById('rendererSelect').value;
+            let webglStatus = 'N/A';
+            
+            // Test WebGL availability
+            function isWebGLAvailable() {
+                try {
+                    const canvas = document.createElement('canvas');
+                    const context = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+                    return !!context;
+                } catch (e) {
+                    return false;
+                }
+            }
+            
+            const webglAvailable = isWebGLAvailable();
+            
+            if (renderer === 'svg') {
+                webglStatus = 'SVG Mode (No WebGL)';
+            } else if (renderer === 'canvas') {
+                if (webglAvailable) {
+                    webglStatus = 'Canvas + WebGL Available';
+                } else {
+                    webglStatus = 'Canvas Only (No WebGL)';
+                }
+            }
+            
+            document.getElementById('webglStatus').textContent = webglStatus;
+        }
+
+        // Show/hide loading state
+        function setLoading(isLoading) {
+            document.getElementById('loadingMessage').style.display = isLoading ? 'block' : 'none';
+            document.getElementById('loadDataBtn').disabled = isLoading;
+        }
+
+        // Show error message
+        function showError(message) {
+            const errorEl = document.getElementById('errorMessage');
+            errorEl.textContent = message;
+            errorEl.style.display = 'block';
+            setTimeout(() => {
+                errorEl.style.display = 'none';
+            }, 5000);
+        }
+
+        // Main load and render function
+        async function loadAndRender() {
+            const dataset = document.getElementById('datasetSelect').value;
+            
+            setLoading(true);
+            
+            try {
+                initChart();
+                const data = await loadData(dataset);
+                renderChart(data);
+            } catch (error) {
+                console.error('Error loading and rendering chart:', error);
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // Run benchmark
+        async function runBenchmark() {
+            // const datasets = ['sample', 'medium', 'large'];
+            const datasets = ['large','large'];
+            // const renderers = ['canvas', 'svg'];
+            const renderers = ['canvas', 'svg','canvas', 'svg'];
+            const animations = [false, false];
+            const results = [];
+            
+            for (const dataset of datasets) {
+                for (const renderer of renderers) {
+                    document.getElementById('datasetSelect').value = dataset;
+                    document.getElementById('rendererSelect').value = renderer;
+                    document.getElementById('animationSelect').value = animations;
+                    
+                    console.log(`Benchmarking ${dataset} dataset with ${renderer} renderer...`);
+                    
+                    const startTime = performance.now();
+                    await loadAndRender();
+                    const totalTime = performance.now() - startTime;
+                    
+                    results.push({
+                        dataset,
+                        renderer,
+                        loadTime: performanceData.loadTime,
+                        renderTime: performanceData.renderTime,
+                        totalTime,
+                        dataPoints: performanceData.dataPoints
+                    });
+                    
+                    // Wait a bit between tests
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                }
+            }
+            
+            console.table(results);
+            alert('Benchmark completed! Check console for detailed results.');
+        }
+
+        // FPS Counter for animations
+        let fpsCounter = 0;
+        let lastTime = performance.now();
+        
+        function updateFPS() {
+            const now = performance.now();
+            const delta = now - lastTime;
+            lastTime = now;
+            
+            if (delta > 0) {
+                performanceData.fps = Math.round(1000 / delta);
+                document.getElementById('fpsCounter').textContent = performanceData.fps;
+            }
+            
+            requestAnimationFrame(updateFPS);
+        }
+
+        // Event listeners
+        document.getElementById('loadDataBtn').addEventListener('click', loadAndRender);
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            if (chart) {
+                chart.clear();
+            }
+        });
+        document.getElementById('benchmarkBtn').addEventListener('click', runBenchmark);
+
+        // Initialize on page load
+        window.addEventListener('load', () => {
+            initChart();
+            updateFPS();
+            // Auto-load sample data
+            document.getElementById('datasetSelect').value = 'sample';
+            loadAndRender();
+        });
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            if (chart) {
+                chart.resize();
+            }
+        });
+    </script>
+</body>
+</html>

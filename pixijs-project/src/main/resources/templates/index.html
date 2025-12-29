@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PixiJS Chart Performance Demo</title>
+    <script src="https://cdn.jsdelivr.net/npm/pixi.js@7.4.2/dist/pixi.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        button:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+        select, input {
+            padding: 6px 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .metric-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 6px;
+            border-left: 4px solid #007bff;
+        }
+        .metric-label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        .metric-value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+        }
+        #chartContainer {
+            width: 100%;
+            height: 600px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            background: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #666;
+            font-size: 16px;
+        }
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #007bff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .error {
+            color: #dc3545;
+            background: #f8d7da;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            border: 1px solid #f5c6cb;
+            display: none;
+        }
+        .features {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 6px;
+        }
+        .features h3 {
+            margin-top: 0;
+            color: #333;
+        }
+        .features ul {
+            list-style: none;
+            padding: 0;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 10px;
+        }
+        .features li {
+            padding: 5px 0;
+            color: #666;
+            position: relative;
+            padding-left: 20px;
+        }
+        .features li::before {
+            content: '✓';
+            position: absolute;
+            left: 0;
+            color: #28a745;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>PixiJS Chart Performance Demo</h1>
+            <p>WebGL-powered bar charts with high-performance rendering for large datasets</p>
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="datasetSelect">Dataset:</label>
+                <select id="datasetSelect">
+                    <option value="sample">Sample Data (100 points)</option>
+                    <option value="medium">Medium Dataset (10,000 points)</option>
+                    <option value="large">Large Dataset (100,000 points)</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <label for="rendererSelect">Renderer:</label>
+                <select id="rendererSelect">
+                    <option value="webgl">WebGL</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <label for="animationSelect">Animation:</label>
+                <select id="animationSelect">
+                    <option value="true">Enabled</option>
+                    <option value="false">Disabled</option>
+                </select>
+            </div>
+
+            <button id="loadDataBtn">Load Data & Render</button>
+            <button id="clearBtn">Clear Chart</button>
+            <button id="benchmarkBtn">Run Benchmark</button>
+        </div>
+
+        <div class="loading" id="loading">Loading and rendering chart...</div>
+        <div class="error" id="error"></div>
+
+        <div class="metrics">
+            <div class="metric-card">
+                <div class="metric-label">Data Load Time</div>
+                <div class="metric-value" id="loadTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Render Time</div>
+                <div class="metric-value" id="renderTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Total Time</div>
+                <div class="metric-value" id="totalTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Data Points</div>
+                <div class="metric-value" id="dataPoints">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Memory Usage</div>
+                <div class="metric-value" id="memoryUsage">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">FPS (Real-time)</div>
+                <div class="metric-value" id="fps">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">WebGL Status</div>
+                <div class="metric-value" id="webglStatus">-</div>
+            </div>
+        </div>
+
+        <div id="chartContainer"></div>
+
+    </div>
+
+    <script>
+        let app = null;
+        let chart = null;
+        let performanceData = {
+            loadTime: 0,
+            renderTime: 0,
+            totalTime: 0,
+            dataPoints: 0,
+            memoryUsage: 0,
+            fps: 0,
+            webglActive: false,
+            visibleBars: 0
+        };
+
+        // Initialize PixiJS application
+        function initPixiApp() {
+            if (app) {
+                app.destroy(true);
+            }
+
+            try {
+                const renderer = document.getElementById('rendererSelect').value;
+                const forceCanvas = renderer === 'canvas';
+                
+                // Use stable PixiJS v7 API
+                app = new PIXI.Application({
+                    width: 1200,
+                    height: 600,
+                    backgroundColor: 0xffffff,
+                    antialias: true,
+                    resolution: window.devicePixelRatio || 1,
+                    autoDensity: true,
+                    forceCanvas: forceCanvas
+                });
+
+                const chartContainer = document.getElementById('chartContainer');
+                chartContainer.innerHTML = '';
+                chartContainer.appendChild(app.view);
+
+                // Update WebGL status
+                performanceData.webglActive = app.renderer.type === PIXI.RENDERER_TYPE.WEBGL;
+                updateMetrics();
+            } catch (error) {
+                console.error('Failed to initialize PixiJS:', error);
+                showError('Failed to initialize WebGL. Please check browser compatibility.');
+            }
+        }
+
+        // Load data from API
+        async function loadData(endpoint) {
+            try {
+                const response = await fetch(endpoint);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                
+                // Validate data structure
+                if (!Array.isArray(data) || data.length === 0) {
+                    throw new Error('Invalid data format received');
+                }
+                
+                return data;
+            } catch (error) {
+                throw error;
+            }
+        }
+
+        // Transform data for PixiJS
+        function transformDataForPixiJS(rawData) {
+            // Group by category and sum values for better visualization with large datasets
+            const categoryMap = new Map();
+            
+            rawData.forEach(item => {
+                if (categoryMap.has(item.category)) {
+                    categoryMap.set(item.category, categoryMap.get(item.category) + item.value);
+                } else {
+                    categoryMap.set(item.category, item.value);
+                }
+            });
+            
+            const categories = Array.from(categoryMap.keys());
+            const values = Array.from(categoryMap.values());
+            
+            return { categories, values };
+        }
+
+        // Create bar chart with PixiJS
+        function renderChart(data) {
+            if (!app || !app.screen) {
+                console.error('PixiJS app not properly initialized');
+                initPixiApp();
+                // Retry after initialization
+                setTimeout(() => renderChart(data), 100);
+                return;
+            }
+            
+            const startTime = performance.now();
+            const { categories, values } = transformDataForPixiJS(data);
+            const animation = document.getElementById('animationSelect').value === 'true';
+            
+            // Clear previous chart
+            if (chart) {
+                app.stage.removeChild(chart);
+            }
+
+            chart = new PIXI.Container();
+            app.stage.addChild(chart);
+
+            // Chart dimensions and margins
+            const margin = { top: 60, right: 60, bottom: 120, left: 80 };
+            const chartWidth = app.screen.width - margin.left - margin.right;
+            const chartHeight = app.screen.height - margin.top - margin.bottom;
+
+            // Calculate scales
+            const maxValue = Math.max(...values);
+            const barWidth = chartWidth / categories.length;
+            const xScale = (index) => margin.left + (index * barWidth) + (barWidth * 0.1);
+            const yScale = (value) => margin.top + chartHeight - (value / maxValue) * chartHeight;
+            const heightScale = (value) => (value / maxValue) * chartHeight;
+
+            // Create bars
+            const bars = [];
+            const barColors = [0x7cb342, 0x558b2f, 0x33691e, 0x1b5e20, 0x2e7d32];
+
+            categories.forEach((category, index) => {
+                const value = values[index];
+                const barHeight = heightScale(value);
+                
+                // Create bar graphics
+                const bar = new PIXI.Graphics();
+                const color = barColors[index % barColors.length];
+                
+                bar.beginFill(color);
+                bar.drawRect(0, 0, barWidth * 0.8, barHeight);
+                bar.endFill();
+                
+                bar.x = xScale(index);
+                bar.y = yScale(value);
+                
+                // Add interactivity
+                bar.interactive = true;
+                bar.buttonMode = true;
+                
+                // Tooltip functionality
+                bar.on('pointerover', () => {
+                    bar.tint = 0xcccccc;
+                    showTooltip(category, value, bar.x + barWidth/2, bar.y);
+                });
+                
+                bar.on('pointerout', () => {
+                    bar.tint = 0xffffff;
+                    hideTooltip();
+                });
+
+                // Animation
+                if (animation) {
+                    bar.scale.y = 0;
+                    bar.y = margin.top + chartHeight;
+                    
+                    // Animate bar growth
+                    const duration = 1000 + (index * 50); // Stagger animation
+                    animateBar(bar, yScale(value), 1, duration);
+                }
+
+                chart.addChild(bar);
+                bars.push(bar);
+            });
+
+            // Create axes and labels
+            createAxes(categories, maxValue, margin, chartWidth, chartHeight);
+
+            // Create title
+            createTitle(`Sales Performance (${performanceData.dataPoints} data points)`, app.screen.width / 2, 30);
+
+            // Update performance metrics
+            const renderTime = performance.now() - startTime;
+            performanceData.renderTime = renderTime;
+            performanceData.visibleBars = categories.length;
+            
+            // Start FPS monitoring
+            startFPSMonitoring();
+            
+            updateMetrics();
+            showLoading(false);
+        }
+
+        // Animate bar growth
+        function animateBar(bar, targetY, targetScaleY, duration) {
+            const startY = bar.y;
+            const startScaleY = bar.scale.y;
+            const startTime = performance.now();
+
+            function animate() {
+                const elapsed = performance.now() - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                
+                // Easing function (ease-out-cubic)
+                const easeProgress = 1 - Math.pow(1 - progress, 3);
+                
+                bar.y = startY + (targetY - startY) * easeProgress;
+                bar.scale.y = startScaleY + (targetScaleY - startScaleY) * easeProgress;
+                
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                }
+            }
+            
+            animate();
+        }
+
+        // Create chart axes
+        function createAxes(categories, maxValue, margin, chartWidth, chartHeight) {
+            const axisGraphics = new PIXI.Graphics();
+            
+            // Draw axes
+            axisGraphics.lineStyle(2, 0x333333);
+            
+            // Y-axis
+            axisGraphics.moveTo(margin.left, margin.top);
+            axisGraphics.lineTo(margin.left, margin.top + chartHeight);
+            
+            // X-axis
+            axisGraphics.moveTo(margin.left, margin.top + chartHeight);
+            axisGraphics.lineTo(margin.left + chartWidth, margin.top + chartHeight);
+            
+            chart.addChild(axisGraphics);
+
+            // Y-axis labels
+            const ySteps = 5;
+            for (let i = 0; i <= ySteps; i++) {
+                const value = (maxValue / ySteps) * i;
+                const y = margin.top + chartHeight - (i / ySteps) * chartHeight;
+                
+                const label = new PIXI.Text(`$${(value / 1000).toFixed(0)}K`, {
+                    fontFamily: 'Arial',
+                    fontSize: 12,
+                    fill: 0x666666
+                });
+                label.anchor.set(1, 0.5);
+                label.x = margin.left - 10;
+                label.y = y;
+                
+                chart.addChild(label);
+            }
+
+            // X-axis labels (show subset for large datasets)
+            const labelStep = Math.max(1, Math.floor(categories.length / 10));
+            categories.forEach((category, index) => {
+                if (index % labelStep === 0) {
+                    const barWidth = chartWidth / categories.length;
+                    const x = margin.left + (index * barWidth) + (barWidth / 2);
+                    
+                    const label = new PIXI.Text(category, {
+                        fontFamily: 'Arial',
+                        fontSize: 10,
+                        fill: 0x666666
+                    });
+                    label.anchor.set(0.5, 0);
+                    label.x = x;
+                    label.y = margin.top + chartHeight + 10;
+                    label.rotation = -Math.PI / 4; // 45 degree rotation
+                    
+                    chart.addChild(label);
+                }
+            });
+
+            // Axis titles
+            const xAxisTitle = new PIXI.Text('Products', {
+                fontFamily: 'Arial',
+                fontSize: 14,
+                fill: 0x333333,
+                fontWeight: 'bold'
+            });
+            xAxisTitle.anchor.set(0.5, 0);
+            xAxisTitle.x = margin.left + chartWidth / 2;
+            xAxisTitle.y = margin.top + chartHeight + 80;
+            chart.addChild(xAxisTitle);
+
+            const yAxisTitle = new PIXI.Text('Sales ($)', {
+                fontFamily: 'Arial',
+                fontSize: 14,
+                fill: 0x333333,
+                fontWeight: 'bold'
+            });
+            yAxisTitle.anchor.set(0.5, 0.5);
+            yAxisTitle.x = 20;
+            yAxisTitle.y = margin.top + chartHeight / 2;
+            yAxisTitle.rotation = -Math.PI / 2;
+            chart.addChild(yAxisTitle);
+        }
+
+        // Create chart title
+        function createTitle(text, x, y) {
+            const title = new PIXI.Text(text, {
+                fontFamily: 'Arial',
+                fontSize: 18,
+                fill: 0x333333,
+                fontWeight: 'bold'
+            });
+            title.anchor.set(0.5, 0.5);
+            title.x = x;
+            title.y = y;
+            
+            chart.addChild(title);
+        }
+
+        // Tooltip functionality
+        let tooltip = null;
+
+        function showTooltip(category, value, x, y) {
+            hideTooltip();
+            
+            tooltip = new PIXI.Container();
+            
+            // Tooltip background
+            const bg = new PIXI.Graphics();
+            bg.beginFill(0x000000, 0.8);
+            bg.drawRoundedRect(0, 0, 150, 50, 5);
+            bg.endFill();
+            
+            // Tooltip text
+            const text = new PIXI.Text(`${category}\n$${value.toLocaleString()}`, {
+                fontFamily: 'Arial',
+                fontSize: 12,
+                fill: 0xffffff,
+                align: 'center'
+            });
+            text.x = 75;
+            text.y = 25;
+            text.anchor.set(0.5, 0.5);
+            
+            tooltip.addChild(bg);
+            tooltip.addChild(text);
+            
+            tooltip.x = x - 75;
+            tooltip.y = y - 60;
+            
+            app.stage.addChild(tooltip);
+        }
+
+        function hideTooltip() {
+            if (tooltip) {
+                app.stage.removeChild(tooltip);
+                tooltip = null;
+            }
+        }
+
+        // FPS monitoring
+        let fpsCounter = 0;
+        let fpsStartTime = performance.now();
+
+        function startFPSMonitoring() {
+            app.ticker.add(() => {
+                fpsCounter++;
+                const elapsed = performance.now() - fpsStartTime;
+                
+                if (elapsed >= 1000) { // Update every second
+                    performanceData.fps = Math.round(fpsCounter);
+                    fpsCounter = 0;
+                    fpsStartTime = performance.now();
+                    updateMetrics();
+                }
+            });
+        }
+
+        // Load and render data
+        async function loadAndRenderData() {
+            const totalStartTime = performance.now();
+            
+            try {
+                showLoading(true);
+                hideError();
+                
+                // Ensure PixiJS app is initialized
+                if (!app) {
+                    initPixiApp();
+                }
+                
+                const dataset = document.getElementById('datasetSelect').value;
+                const endpoint = dataset === 'sample' ? '/api/data/sample' : '/api/data/full';
+                
+                // Track data loading time
+                const loadStartTime = performance.now();
+                const data = await loadData(endpoint);
+                performanceData.loadTime = performance.now() - loadStartTime;
+                performanceData.dataPoints = data.length;
+                
+                // Render chart and track render time
+                renderChart(data);
+                
+                // Calculate total time
+                performanceData.totalTime = performance.now() - totalStartTime;
+                updateMetrics();
+                showLoading(false);
+                
+            } catch (error) {
+                console.error('Error loading and rendering data:', error);
+                showError(`Failed to render chart: ${error.message}`);
+                showLoading(false);
+            }
+        }
+
+        // Update performance metrics display
+        function updateMetrics() {
+            document.getElementById('loadTime').textContent = `${performanceData.loadTime.toFixed(1)}ms`;
+            document.getElementById('renderTime').textContent = `${performanceData.renderTime.toFixed(1)}ms`;
+            document.getElementById('totalTime').textContent = `${performanceData.totalTime.toFixed(1)}ms`;
+            document.getElementById('dataPoints').textContent = performanceData.dataPoints.toLocaleString();
+            document.getElementById('fps').textContent = performanceData.fps || '-';
+            document.getElementById('webglStatus').textContent = performanceData.webglActive ? 'Active' : 'Fallback';
+            
+            // Memory usage (if available)
+            if (performance.memory) {
+                const memoryMB = (performance.memory.usedJSHeapSize / 1024 / 1024).toFixed(1);
+                document.getElementById('memoryUsage').textContent = `${memoryMB}MB`;
+                performanceData.memoryUsage = memoryMB;
+            } else {
+                document.getElementById('memoryUsage').textContent = 'N/A';
+            }
+        }
+
+        // Utility functions
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'block' : 'none';
+            document.getElementById('loadDataBtn').disabled = show;
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+            showLoading(false);
+        }
+
+        function hideError() {
+            document.getElementById('error').style.display = 'none';
+        }
+
+        // Clear chart
+        function clearChart() {
+            if (chart && app) {
+                app.stage.removeChild(chart);
+                chart = null;
+            }
+            
+            // Reset metrics
+            performanceData = {
+                loadTime: 0,
+                renderTime: 0,
+                totalTime: 0,
+                dataPoints: 0,
+                memoryUsage: 0,
+                fps: 0,
+                webglActive: performanceData.webglActive,
+                visibleBars: 0
+            };
+            updateMetrics();
+        }
+
+        // Run benchmark
+        async function runBenchmark() {
+            //const datasets = ['sample', 'medium', 'large'];
+            const datasets = ['large','large'];
+            const renderers = ['webgl'];
+            // const animations = [true, false];
+            const animations = [false, false,false, false];
+            
+            let results = [];
+            
+            try {
+                showLoading(true);
+                document.getElementById('benchmarkBtn').disabled = true;
+                
+                for (const dataset of datasets) {
+                    for (const renderer of renderers) {
+                        for (const animation of animations) {
+                            // Set controls
+                            document.getElementById('datasetSelect').value = dataset;
+                            document.getElementById('rendererSelect').value = renderer;
+                            document.getElementById('animationSelect').value = animation.toString();
+                            
+                            // Clear previous chart
+                            clearChart();
+                            
+                            // Reinitialize with new renderer
+                            initPixiApp();
+                            
+                            // Wait a bit for initialization
+                            await new Promise(resolve => setTimeout(resolve, 100));
+                            
+                            // Run test
+                            await loadAndRenderData();
+                            
+                            // Collect results
+                            results.push({
+                                dataset,
+                                renderer,
+                                animation,
+                                loadTime: performanceData.loadTime,
+                                renderTime: performanceData.renderTime,
+                                totalTime: performanceData.totalTime,
+                                dataPoints: performanceData.dataPoints,
+                                memoryUsage: performanceData.memoryUsage
+                            });
+                            
+                            // Wait between tests
+                            await new Promise(resolve => setTimeout(resolve, 500));
+                        }
+                    }
+                }
+                
+                // Display benchmark results
+                console.table(results);
+                alert(`Benchmark completed! Check console for detailed results.\n\nAverage Total Time:\n${results.map(r => `${r.dataset}-${r.renderer}-${r.animation}: ${r.totalTime.toFixed(1)}ms`).join('\n')}`);
+                
+            } catch (error) {
+                console.error('Benchmark failed:', error);
+                showError(`Benchmark failed: ${error.message}`);
+            } finally {
+                showLoading(false);
+                document.getElementById('benchmarkBtn').disabled = false;
+            }
+        }
+
+        // Initialize application
+        document.addEventListener('DOMContentLoaded', () => {
+            initPixiApp();
+            
+            // Add event listeners
+            document.getElementById('loadDataBtn').addEventListener('click', loadAndRenderData);
+            document.getElementById('clearBtn').addEventListener('click', clearChart);
+            document.getElementById('benchmarkBtn').addEventListener('click', runBenchmark);
+            
+            // Reinitialize when renderer changes
+            document.getElementById('rendererSelect').addEventListener('change', () => {
+                clearChart();
+                initPixiApp();
+            });
+            
+            // Load sample data by default
+            setTimeout(() => {
+                loadAndRenderData();
+            }, 500);
+        });
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            if (app) {
+                app.renderer.resize(1200, 600);
+            }
+        });
+    </script>
+</body>
+</html>

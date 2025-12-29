@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Highcharts Performance Demo</title>
+    <script src="https://code.highcharts.com/highcharts.js"></script>
+    <script src="https://code.highcharts.com/modules/boost.js"></script>
+    <script src="https://code.highcharts.com/modules/exporting.js"></script>
+    <script src="https://code.highcharts.com/modules/export-data.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        button {
+            background: #7cb342;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover {
+            background: #689f38;
+        }
+        button:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+        select, input {
+            padding: 6px 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .metric-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 6px;
+            border-left: 4px solid #7cb342;
+        }
+        .metric-label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        .metric-value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+        }
+        #chartContainer {
+            width: 100%;
+            height: 600px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            background: white;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #666;
+            font-size: 16px;
+        }
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #007bff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .error {
+            color: #dc3545;
+            background: #f8d7da;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            display: none;
+        }
+        .boost-info {
+            background: #e7f3ff;
+            border: 1px solid #b3d9ff;
+            border-radius: 4px;
+            padding: 10px;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Highcharts Performance Demo</h1>
+            <p>High-performance bar chart rendering with Boost module optimization</p>
+        </div>
+
+        <div class="boost-info">
+            <strong>Boost Module:</strong> Automatically enabled for datasets > 5,000 points. 
+            Uses WebGL for hardware acceleration and optimized rendering pipeline.
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label>Dataset:</label>
+                <select id="datasetSelect">
+                    <option value="sample">Sample (100 points)</option>
+                    <option value="medium" selected>Medium Dataset (10,000 points)</option>
+                    <option value="large">Large Dataset (100,000 points)</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Animation:</label>
+                <select id="animationSelect">
+                    <option value="true" selected>Enabled</option>
+                    <option value="false">Disabled</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Boost Threshold:</label>
+                <input type="number" id="boostThreshold" value="5000" min="100" max="20000" step="100">
+            </div>
+            <button id="loadDataBtn">Load Data & Render</button>
+            <button id="clearBtn">Clear Chart</button>
+            <button id="benchmarkBtn">Run Benchmark</button>
+        </div>
+
+        <div class="error" id="errorMessage"></div>
+        <div class="loading" id="loadingMessage">Loading data and rendering chart...</div>
+
+        <div class="metrics">
+            <div class="metric-card">
+                <div class="metric-label">Data Load Time</div>
+                <div class="metric-value" id="loadTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Render Time</div>
+                <div class="metric-value" id="renderTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Total Time</div>
+                <div class="metric-value" id="totalTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Data Points</div>
+                <div class="metric-value" id="dataPoints">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Memory Usage</div>
+                <div class="metric-value" id="memoryUsage">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">FPS (Real-time)</div>
+                <div class="metric-value" id="fpsCounter">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Boost Active</div>
+                <div class="metric-value" id="boostStatus">-</div>
+            </div>
+        </div>
+
+        <div id="chartContainer"></div>
+    </div>
+
+    <script>
+        // Configure Highcharts to handle warnings gracefully
+        Highcharts.setOptions({
+            lang: {
+                // Suppress non-critical warnings in production
+            },
+            chart: {
+                // Global chart options for better performance
+                animation: false
+            }
+        });
+
+        let chart = null;
+        let performanceData = {
+            loadTime: 0,
+            renderTime: 0,
+            totalTime: 0,
+            dataPoints: 0,
+            boostActive: false,
+            fps: 0
+        };
+
+        // FPS Counter for animations
+        let lastTime = performance.now();
+        
+        function updateFPS() {
+            const now = performance.now();
+            const delta = now - lastTime;
+            lastTime = now;
+            
+            if (delta > 0) {
+                performanceData.fps = Math.round(1000 / delta);
+                document.getElementById('fpsCounter').textContent = performanceData.fps;
+            }
+            
+            requestAnimationFrame(updateFPS);
+        }
+
+        // Load data from API
+        async function loadData(dataset) {
+            const startTime = performance.now();
+            
+            try {
+                const response = await fetch(`/api/data/${dataset}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                
+                performanceData.loadTime = performance.now() - startTime;
+                performanceData.dataPoints = data.length;
+                
+                return data;
+            } catch (error) {
+                showError(`Failed to load data: ${error.message}`);
+                throw error;
+            }
+        }
+
+        // Transform data for Highcharts
+        function transformDataForHighcharts(rawData) {
+            // Group by category and sum values for better visualization with large datasets
+            const categoryMap = new Map();
+            
+            rawData.forEach(item => {
+                // Validate data before processing
+                if (item && item.category && typeof item.value === 'number' && !isNaN(item.value)) {
+                    if (categoryMap.has(item.category)) {
+                        categoryMap.set(item.category, categoryMap.get(item.category) + item.value);
+                    } else {
+                        categoryMap.set(item.category, item.value);
+                    }
+                }
+            });
+            
+            const categories = Array.from(categoryMap.keys());
+            const values = Array.from(categoryMap.values()).map(val => Math.round(val)); // Ensure integer values
+            
+            return { categories, values };
+        }
+
+        // Render chart with Highcharts and Boost module
+        function renderChart(data) {
+            const startTime = performance.now();
+            const { categories, values } = transformDataForHighcharts(data);
+            const animation = document.getElementById('animationSelect').value === 'true';
+            const boostThreshold = parseInt(document.getElementById('boostThreshold').value);
+            
+            // Check if Boost will be active
+            performanceData.boostActive = performanceData.dataPoints >= boostThreshold;
+
+            const chartConfig = {
+                chart: {
+                    type: 'column',
+                    renderTo: 'chartContainer',
+                    animation: animation,
+                    events: {
+                        load: function() {
+                            performanceData.renderTime = performance.now() - startTime;
+                            updateMetrics();
+                        }
+                    }
+                },
+                boost: {
+                    useGPUTranslations: true,
+                    usePreAllocated: true,
+                    seriesThreshold: Math.min(boostThreshold, 1000), // Ensure reasonable threshold
+                    allowForce: true,
+                    debug: {
+                        timeRendering: false,
+                        timeSeriesProcessing: false,
+                        timeKDTree: false
+                    }
+                },
+                title: {
+                    text: `Sales Performance (${performanceData.dataPoints} data points)`,
+                    style: {
+                        fontSize: '16px'
+                    }
+                },
+                subtitle: {
+                    text: performanceData.boostActive ? 'Boost Module Active (WebGL Acceleration)' : 'Standard Rendering',
+                    style: {
+                        color: performanceData.boostActive ? '#7cb342' : '#666'
+                    }
+                },
+                xAxis: {
+                    categories: categories,
+                    labels: {
+                        rotation: -45,
+                        step: Math.max(1, Math.floor(categories.length / 20)) // Show fewer labels for large datasets
+                    },
+                    title: {
+                        text: 'Products'
+                    }
+                },
+                yAxis: {
+                    title: {
+                        text: 'Sales ($)'
+                    },
+                    labels: {
+                        formatter: function() {
+                            return '$' + (this.value / 1000).toFixed(0) + 'K';
+                        }
+                    }
+                },
+                tooltip: {
+                    headerFormat: '<b>{point.key}</b><br/>',
+                    pointFormat: 'Sales: <b>${point.y:,.0f}</b>',
+                    shared: false
+                },
+                plotOptions: {
+                    column: {
+                        animation: animation ? {
+                            duration: 1000,
+                            easing: 'easeOutBounce'
+                        } : false,
+                        dataLabels: {
+                            enabled: false // Disable for performance with large datasets
+                        },
+                        enableMouseTracking: true,
+                        turboThreshold: 0, // Allow unlimited data points
+                        cropThreshold: 300, // Only render visible points
+                        pointPadding: 0.1,
+                        borderWidth: 0,
+                        color: {
+                            linearGradient: { x1: 0, y1: 0, x2: 0, y2: 1 },
+                            stops: [
+                                [0, '#7cb342'],
+                                [1, '#558b2f']
+                            ]
+                        },
+                        states: {
+                            hover: {
+                                color: {
+                                    linearGradient: { x1: 0, y1: 0, x2: 0, y2: 1 },
+                                    stops: [
+                                        [0, '#8bc34a'],
+                                        [1, '#689f38']
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                series: [{
+                    name: 'Sales',
+                    data: values.filter(val => val !== null && val !== undefined && !isNaN(val)), // Filter out invalid values
+                    turboThreshold: 0, // Disable turbo threshold to allow boost module to handle large datasets
+                    boostThreshold: Math.min(boostThreshold, 1000) // Ensure boost activates at reasonable threshold
+                }],
+                credits: {
+                    enabled: false
+                },
+                exporting: {
+                    enabled: true,
+                    buttons: {
+                        contextButton: {
+                            menuItems: ['viewFullscreen', 'separator', 'downloadPNG', 'downloadJPEG', 'downloadPDF', 'downloadSVG']
+                        }
+                    }
+                },
+                responsive: {
+                    rules: [{
+                        condition: {
+                            maxWidth: 500
+                        },
+                        chartOptions: {
+                            legend: {
+                                enabled: false
+                            }
+                        }
+                    }]
+                }
+            };
+
+            // Destroy existing chart
+            if (chart) {
+                chart.destroy();
+            }
+
+            // Create new chart with error handling
+            try {
+                chart = Highcharts.chart(chartConfig);
+            } catch (error) {
+                console.error('Chart creation error:', error);
+                showError('Failed to create chart: ' + error.message);
+            }
+        }
+
+        // Update performance metrics display
+        function updateMetrics() {
+            document.getElementById('loadTime').textContent = `${performanceData.loadTime.toFixed(2)}ms`;
+            document.getElementById('renderTime').textContent = `${performanceData.renderTime.toFixed(2)}ms`;
+            document.getElementById('totalTime').textContent = `${(performanceData.loadTime + performanceData.renderTime).toFixed(2)}ms`;
+            document.getElementById('dataPoints').textContent = performanceData.dataPoints.toLocaleString();
+            document.getElementById('boostStatus').textContent = performanceData.boostActive ? 'Yes' : 'No';
+            
+            // Memory usage (approximate)
+            if (performance.memory) {
+                const memoryMB = (performance.memory.usedJSHeapSize / 1024 / 1024).toFixed(1);
+                document.getElementById('memoryUsage').textContent = `${memoryMB} MB`;
+            } else {
+                document.getElementById('memoryUsage').textContent = 'N/A';
+            }
+        }
+
+        // Show/hide loading state
+        function setLoading(isLoading) {
+            document.getElementById('loadingMessage').style.display = isLoading ? 'block' : 'none';
+            document.getElementById('loadDataBtn').disabled = isLoading;
+        }
+
+        // Show error message
+        function showError(message) {
+            const errorEl = document.getElementById('errorMessage');
+            errorEl.textContent = message;
+            errorEl.style.display = 'block';
+            setTimeout(() => {
+                errorEl.style.display = 'none';
+            }, 5000);
+        }
+
+        // Main load and render function
+        async function loadAndRender() {
+            const dataset = document.getElementById('datasetSelect').value;
+            
+            setLoading(true);
+            
+            try {
+                const data = await loadData(dataset);
+                renderChart(data);
+            } catch (error) {
+                console.error('Error loading and rendering chart:', error);
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // Run benchmark
+        async function runBenchmark() {
+            // const datasets = ['sample', 'medium', 'large'];
+            const datasets = ['large','large'];
+            const animations = [false, false];
+            // const boostThresholds = [1000, 5000, 10000];
+            const boostThresholds = [5000, 10000];
+            const results = [];
+            
+            for (const dataset of datasets) {
+                for (const animation of animations) {
+                    for (const threshold of boostThresholds) {
+                        document.getElementById('datasetSelect').value = dataset;
+                        document.getElementById('animationSelect').value = animation.toString();
+                        document.getElementById('boostThreshold').value = threshold.toString();
+                        
+                        console.log(`Benchmarking ${dataset} dataset with animation=${animation}, boost threshold=${threshold}...`);
+                        
+                        const startTime = performance.now();
+                        await loadAndRender();
+                        const totalTime = performance.now() - startTime;
+                        
+                        results.push({
+                            dataset,
+                            animation,
+                            boostThreshold: threshold,
+                            boostActive: performanceData.boostActive,
+                            loadTime: performanceData.loadTime,
+                            renderTime: performanceData.renderTime,
+                            totalTime,
+                            dataPoints: performanceData.dataPoints
+                        });
+                        
+                        // Wait a bit between tests
+                        await new Promise(resolve => setTimeout(resolve, 1000));
+                    }
+                }
+            }
+            
+            console.table(results);
+            alert('Benchmark completed! Check console for detailed results.');
+        }
+
+        // Event listeners
+        document.getElementById('loadDataBtn').addEventListener('click', loadAndRender);
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            if (chart) {
+                chart.destroy();
+                chart = null;
+            }
+        });
+        document.getElementById('benchmarkBtn').addEventListener('click', runBenchmark);
+
+        // Initialize on page load
+        window.addEventListener('load', () => {
+            // Start FPS monitoring
+            updateFPS();
+            
+            // Auto-load sample data
+            document.getElementById('datasetSelect').value = 'sample';
+            loadAndRender();
+        });
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            if (chart) {
+                chart.reflow();
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+[
+  {"category": "Product_1", "value": 1250, "month": "2023-01", "region": "North"},
+  {"category": "Product_2", "value": 2340, "month": "2023-01", "region": "South"},
+  {"category": "Product_3", "value": 1890, "month": "2023-01", "region": "East"},
+  {"category": "Product_4", "value": 3200, "month": "2023-01", "region": "West"},
+  {"category": "Product_5", "value": 2100, "month": "2023-01", "region": "North"},
+  {"category": "Product_6", "value": 1750, "month": "2023-01", "region": "South"},
+  {"category": "Product_7", "value": 2890, "month": "2023-01", "region": "East"},
+  {"category": "Product_8", "value": 1560, "month": "2023-01", "region": "West"},
+  {"category": "Product_9", "value": 3450, "month": "2023-01", "region": "North"},
+  {"category": "Product_10", "value": 2780, "month": "2023-01", "region": "South"}
+]

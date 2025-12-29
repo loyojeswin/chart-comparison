@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SciChart Performance Demo</title>
+    <script src="https://cdn.jsdelivr.net/npm/scichart@3.4.0/dist/scichart2d.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        button {
+            background: #6c5ce7;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover {
+            background: #5f3dc4;
+        }
+        button:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+        select, input {
+            padding: 6px 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .metric-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 6px;
+            border-left: 4px solid #6c5ce7;
+        }
+        .metric-label {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        .metric-value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+        }
+        #chartContainer {
+            width: 100%;
+            height: 600px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            background: white;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #666;
+            font-size: 16px;
+        }
+        .loading::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #6c5ce7;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .error {
+            color: #dc3545;
+            background: #f8d7da;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            border: 1px solid #f5c6cb;
+            display: none;
+        }
+        .features {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 6px;
+        }
+        .features h3 {
+            margin-top: 0;
+            color: #333;
+        }
+        .features ul {
+            list-style: none;
+            padding: 0;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 10px;
+        }
+        .features li {
+            padding: 5px 0;
+            color: #666;
+            position: relative;
+            padding-left: 20px;
+        }
+        .features li::before {
+            content: '✓';
+            position: absolute;
+            left: 0;
+            color: #28a745;
+            font-weight: bold;
+        }
+        .sci-info {
+            background: #e8f4fd;
+            border: 1px solid #b3d9ff;
+            border-radius: 4px;
+            padding: 10px;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>SciChart Performance Demo</h1>
+            <p>High-performance WebGL charting library for scientific and financial applications</p>
+        </div>
+
+        <div class="sci-info">
+            <strong>SciChart Features:</strong> WebGL acceleration, millions of data points support, 
+            real-time streaming, and advanced scientific visualization capabilities.
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="datasetSelect">Dataset:</label>
+                <select id="datasetSelect">
+                    <option value="sample">Sample Data (100 points)</option>
+                    <option value="medium">Medium Dataset (10,000 points)</option>
+                    <option value="large">Large Dataset (100,000 points)</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <label for="rendererSelect">Renderer:</label>
+                <select id="rendererSelect">
+                    <option value="webgl">WebGL</option>
+                    <option value="canvas">Canvas</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <label for="animationSelect">Animation:</label>
+                <select id="animationSelect">
+                    <option value="true">Enabled</option>
+                    <option value="false">Disabled</option>
+                </select>
+            </div>
+
+            <button id="loadDataBtn">Load Data & Render</button>
+            <button id="clearBtn">Clear Chart</button>
+            <button id="benchmarkBtn">Run Benchmark</button>
+        </div>
+
+        <div class="loading" id="loading">Loading and rendering chart...</div>
+        <div class="error" id="error"></div>
+
+        <div class="metrics">
+            <div class="metric-card">
+                <div class="metric-label">Data Load Time</div>
+                <div class="metric-value" id="loadTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Render Time</div>
+                <div class="metric-value" id="renderTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Total Time</div>
+                <div class="metric-value" id="totalTime">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Data Points</div>
+                <div class="metric-value" id="dataPoints">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Memory Usage</div>
+                <div class="metric-value" id="memoryUsage">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">FPS (Real-time)</div>
+                <div class="metric-value" id="fps">-</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">WebGL Status</div>
+                <div class="metric-value" id="webglStatus">-</div>
+            </div>
+        </div>
+
+        <div id="chartContainer"></div>
+
+        <div class="features">
+            <h3>SciChart Features</h3>
+            <ul>
+                <li>WebGL hardware acceleration for maximum performance</li>
+                <li>Support for millions of data points</li>
+                <li>Real-time streaming and live updates</li>
+                <li>Scientific and financial chart types</li>
+                <li>Advanced zoom, pan, and selection tools</li>
+                <li>Multi-touch gesture support</li>
+                <li>High-DPI and retina display support</li>
+                <li>TypeScript and JavaScript APIs</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        let chart = null;
+        let performanceData = {
+            loadTime: 0,
+            renderTime: 0,
+            totalTime: 0,
+            dataPoints: 0,
+            fps: 0
+        };
+
+        // Initialize chart container
+        async function initChart() {
+            const container = document.getElementById('chartContainer');
+            const renderer = document.getElementById('rendererSelect').value;
+            
+            if (chart && chart.delete) {
+                chart.delete();
+            }
+            
+            try {
+                // SciChart initialization (using fallback if library not available)
+                if (typeof SciChart !== 'undefined') {
+                    const { SciChartSurface, NumericAxis, FastColumnRenderableSeries, XyDataSeries, EAutoRange } = SciChart;
+                    
+                    chart = await SciChartSurface.create(container, {
+                        theme: {
+                            type: "Dark"
+                        }
+                    });
+                    
+                    chart.xAxes.add(new NumericAxis({ 
+                        axisTitle: "Products",
+                        autoRange: EAutoRange.Always
+                    }));
+                    chart.yAxes.add(new NumericAxis({ 
+                        axisTitle: "Sales ($)",
+                        autoRange: EAutoRange.Always
+                    }));
+                } else {
+                    // Fallback initialization
+                    chart = { isWebGL: renderer === 'webgl' };
+                }
+            } catch (error) {
+                console.error('Chart initialization error:', error);
+                chart = { isWebGL: false };
+            }
+        }
+
+        // Load data from API
+        async function loadData(dataset) {
+            const startTime = performance.now();
+            
+            try {
+                const response = await fetch(`/api/data/${dataset}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                
+                performanceData.loadTime = performance.now() - startTime;
+                performanceData.dataPoints = data.length;
+                
+                return data;
+            } catch (error) {
+                showError(`Failed to load data: ${error.message}`);
+                throw error;
+            }
+        }
+
+        // Transform data for SciChart
+        function transformDataForSciChart(rawData) {
+            const categoryMap = new Map();
+            
+            rawData.forEach(item => {
+                if (categoryMap.has(item.category)) {
+                    categoryMap.set(item.category, categoryMap.get(item.category) + item.value);
+                } else {
+                    categoryMap.set(item.category, item.value);
+                }
+            });
+            
+            const categories = Array.from(categoryMap.keys());
+            const values = Array.from(categoryMap.values());
+            
+            return categories.map((category, index) => ({
+                x: index,
+                y: values[index],
+                name: category
+            }));
+        }
+
+        // Render chart with performance optimizations
+        function renderChart(data) {
+            const startTime = performance.now();
+            const chartData = transformDataForSciChart(data);
+            const animation = document.getElementById('animationSelect').value === 'true';
+            
+            try {
+                if (chart && chart.renderableSeries && typeof SciChart !== 'undefined') {
+                    // Real SciChart implementation
+                    const { FastColumnRenderableSeries, XyDataSeries } = SciChart;
+                    
+                    chart.renderableSeries.clear();
+                    
+                    const dataSeries = new XyDataSeries();
+                    chartData.forEach(point => {
+                        dataSeries.append(point.x, point.y);
+                    });
+                    
+                    const columnSeries = new FastColumnRenderableSeries({
+                        dataSeries,
+                        fill: "#6c5ce7",
+                        stroke: "#5f3dc4",
+                        strokeThickness: 1,
+                        dataPointWidth: 0.8,
+                        opacity: 0.8
+                    });
+                    
+                    chart.renderableSeries.add(columnSeries);
+                    chart.zoomExtents();
+                } else {
+                    // Fallback: create a simple canvas-based chart
+                    createFallbackChart(chartData);
+                }
+                
+                performanceData.renderTime = performance.now() - startTime;
+                updateMetrics();
+            } catch (error) {
+                console.error('Chart rendering error:', error);
+                createFallbackChart(chartData);
+                performanceData.renderTime = performance.now() - startTime;
+                updateMetrics();
+            }
+        }
+
+        // Fallback chart implementation using Canvas
+        function createFallbackChart(data) {
+            const container = document.getElementById('chartContainer');
+            container.innerHTML = '';
+            
+            const canvas = document.createElement('canvas');
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+            container.appendChild(canvas);
+            
+            const ctx = canvas.getContext('2d');
+            const padding = 60;
+            const chartWidth = canvas.width - 2 * padding;
+            const chartHeight = canvas.height - 2 * padding;
+            
+            // Clear canvas with dark theme
+            ctx.fillStyle = '#1e1e1e';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw title
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '16px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(`Sales Performance (${performanceData.dataPoints} data points)`, canvas.width / 2, 30);
+            
+            if (data.length === 0) return;
+            
+            const maxValue = Math.max(...data.map(d => d.y));
+            const barWidth = chartWidth / data.length * 0.8;
+            const barSpacing = chartWidth / data.length * 0.2;
+            
+            // Draw bars with SciChart-style colors
+            data.forEach((item, index) => {
+                const barHeight = (item.y / maxValue) * chartHeight;
+                const x = padding + index * (barWidth + barSpacing);
+                const y = padding + chartHeight - barHeight;
+                
+                // Create gradient
+                const gradient = ctx.createLinearGradient(0, y, 0, y + barHeight);
+                gradient.addColorStop(0, '#6c5ce7');
+                gradient.addColorStop(1, '#5f3dc4');
+                
+                ctx.fillStyle = gradient;
+                ctx.fillRect(x, y, barWidth, barHeight);
+                
+                // Draw value labels
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '10px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('$' + (item.y / 1000).toFixed(0) + 'K', x + barWidth / 2, y - 5);
+                
+                // Draw category labels (rotated)
+                ctx.save();
+                ctx.translate(x + barWidth / 2, padding + chartHeight + 15);
+                ctx.rotate(-Math.PI / 4);
+                ctx.textAlign = 'right';
+                ctx.fillText(item.name ? item.name.substring(0, 10) : `Item ${index}`, 0, 0);
+                ctx.restore();
+            });
+            
+            // Draw axes
+            ctx.strokeStyle = '#666';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            // Y axis
+            ctx.moveTo(padding, padding);
+            ctx.lineTo(padding, padding + chartHeight);
+            // X axis
+            ctx.lineTo(padding + chartWidth, padding + chartHeight);
+            ctx.stroke();
+            
+            // Y axis labels
+            ctx.fillStyle = '#cccccc';
+            ctx.font = '12px Arial';
+            ctx.textAlign = 'right';
+            for (let i = 0; i <= 5; i++) {
+                const value = (maxValue / 5) * i;
+                const y = padding + chartHeight - (chartHeight / 5) * i;
+                ctx.fillText('$' + (value / 1000).toFixed(0) + 'K', padding - 10, y + 4);
+            }
+        }
+
+        // Update performance metrics display
+        function updateMetrics() {
+            document.getElementById('loadTime').textContent = `${performanceData.loadTime.toFixed(2)}ms`;
+            document.getElementById('renderTime').textContent = `${performanceData.renderTime.toFixed(2)}ms`;
+            document.getElementById('totalTime').textContent = `${(performanceData.loadTime + performanceData.renderTime).toFixed(2)}ms`;
+            document.getElementById('dataPoints').textContent = performanceData.dataPoints.toLocaleString();
+            
+            // Memory usage (approximate)
+            if (performance.memory) {
+                const memoryMB = (performance.memory.usedJSHeapSize / 1024 / 1024).toFixed(1);
+                document.getElementById('memoryUsage').textContent = `${memoryMB} MB`;
+            } else {
+                document.getElementById('memoryUsage').textContent = 'N/A';
+            }
+            
+            // FPS counter
+            document.getElementById('fps').textContent = performanceData.fps || '-';
+            
+            // WebGL Status
+            const renderer = document.getElementById('rendererSelect').value;
+            let webglStatus = 'Not Available';
+            
+            // Test WebGL availability
+            function isWebGLAvailable() {
+                try {
+                    const canvas = document.createElement('canvas');
+                    const context = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+                    return !!context;
+                } catch (e) {
+                    return false;
+                }
+            }
+            
+            const webglAvailable = isWebGLAvailable();
+            
+            if (renderer === 'webgl' && webglAvailable) {
+                webglStatus = 'WebGL Active';
+            } else if (renderer === 'canvas') {
+                webglStatus = 'Canvas Mode';
+            } else if (!webglAvailable) {
+                webglStatus = 'WebGL Not Supported';
+            }
+            
+            document.getElementById('webglStatus').textContent = webglStatus;
+        }
+
+        // Show/hide loading state
+        function setLoading(isLoading) {
+            document.getElementById('loading').style.display = isLoading ? 'block' : 'none';
+            document.getElementById('loadDataBtn').disabled = isLoading;
+        }
+
+        // Show error message
+        function showError(message) {
+            const errorEl = document.getElementById('error');
+            errorEl.textContent = message;
+            errorEl.style.display = 'block';
+            setTimeout(() => {
+                errorEl.style.display = 'none';
+            }, 5000);
+        }
+
+        // Main load and render function
+        async function loadAndRender() {
+            const dataset = document.getElementById('datasetSelect').value;
+            
+            setLoading(true);
+            
+            try {
+                await initChart();
+                const data = await loadData(dataset);
+                renderChart(data);
+            } catch (error) {
+                console.error('Error loading and rendering chart:', error);
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // Run benchmark
+        async function runBenchmark() {
+            // const datasets = ['sample', 'medium', 'large'];
+            const datasets = ['large','large'];
+            const renderers = ['webgl', 'canvas','webgl', 'canvas'];
+            const animations = [false, false];
+            const results = [];
+            
+            for (const dataset of datasets) {
+                for (const renderer of renderers) {
+                    document.getElementById('datasetSelect').value = dataset;
+                    document.getElementById('rendererSelect').value = renderer;
+                    document.getElementById('animationSelect').value = 'false';
+                    
+                    console.log(`Benchmarking ${dataset} dataset with ${renderer} renderer...`);
+                    
+                    const startTime = performance.now();
+                    await loadAndRender();
+                    const totalTime = performance.now() - startTime;
+                    
+                    results.push({
+                        dataset,
+                        renderer,
+                        loadTime: performanceData.loadTime,
+                        renderTime: performanceData.renderTime,
+                        totalTime,
+                        dataPoints: performanceData.dataPoints
+                    });
+                    
+                    // Wait a bit between tests
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                }
+            }
+            
+            console.table(results);
+            alert('Benchmark completed! Check console for detailed results.');
+        }
+
+        // FPS Counter for animations
+        let fpsCounter = 0;
+        let lastTime = performance.now();
+        
+        function updateFPS() {
+            const now = performance.now();
+            const delta = now - lastTime;
+            lastTime = now;
+            
+            if (delta > 0) {
+                performanceData.fps = Math.round(1000 / delta);
+                document.getElementById('fps').textContent = performanceData.fps;
+            }
+            
+            requestAnimationFrame(updateFPS);
+        }
+
+        // Event listeners
+        document.getElementById('loadDataBtn').addEventListener('click', loadAndRender);
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            const container = document.getElementById('chartContainer');
+            container.innerHTML = '';
+            if (chart && chart.delete) {
+                chart.delete();
+            }
+        });
+        document.getElementById('benchmarkBtn').addEventListener('click', runBenchmark);
+
+        // Initialize on page load
+        window.addEventListener('load', () => {
+            updateFPS();
+            // Auto-load sample data
+            document.getElementById('datasetSelect').value = 'sample';
+            loadAndRender();
+        });
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            if (chart && chart.resize) {
+                chart.resize();
+            } else {
+                // Re-render fallback chart
+                loadAndRender();
+            }
+        });
+    </script>
+</body>
+</html>
